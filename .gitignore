@@ -2,4 +2,6 @@
 .venv/
 __pycache__/
 .llm_cache.json
+.llm_limits.json
 .llm_cache.tmp
+.llm_limits.tmp

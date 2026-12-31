@@ -3,6 +3,7 @@
     python evaluate.py                                    Rules
     python evaluate.py llm                                LLM, default model
     python evaluate.py llm --model openai/gpt-oss-120b    LLM, larger model
+    python evaluate.py llm --golden golden_hard.csv       LLM, harder test set
 
 Exits 0 on PASS, 1 on FAIL.
 """
@@ -96,9 +97,10 @@ def dollars(value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Score a version against golden.csv.")
+    parser = argparse.ArgumentParser(description="Score a version against a test set.")
     parser.add_argument("version", nargs="?", choices=["rules", "llm"], default="rules")
     parser.add_argument("--model", choices=llm.MODELS, default=llm.DEFAULT_MODEL)
+    parser.add_argument("--golden", type=Path, default=GOLDEN_PATH, help="test set to score against")
     parser.add_argument("--ignore-cache", action="store_true")
     args = parser.parse_args()
 
@@ -107,7 +109,7 @@ def main():
             return rules.classify(message)
         return llm.classify(message, args.model, args.ignore_cache)
 
-    report = score(run(classify, load_golden()))
+    report = score(run(classify, load_golden(args.golden)))
     print(f"Accuracy: {percent(report['accuracy'])} ({report['scored']} of {report['total']} messages scored)")
     for label, value in report["recall"].items():
         print(f"Recall {label}: {percent(value)}")

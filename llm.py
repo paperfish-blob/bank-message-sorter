@@ -7,8 +7,10 @@ If the call fails, "label" is None and "error" says why.
 import hashlib
 import json
 import os
+import re
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import groq
@@ -27,11 +29,15 @@ MODELS = list(PRICES)
 
 SECONDS_BETWEEN_CALLS = 6.5  # free tier allows 10 requests a minute per model
 MAX_ATTEMPTS = 4
+# Limits that Groq's replies don't include, from its docs (checked 2026-12-31):
+# https://console.groq.com/docs/rate-limits
+DOCS_LIMITS = {"Requests per minute": 10, "Tokens per day": 200_000}
 MAX_WAIT_S = 90  # a longer wait means the daily limit is used up, so give up
 REASONING_EFFORT = "low"
 
 HERE = Path(__file__).parent
 CACHE_PATH = HERE / ".llm_cache.json"
+LIMITS_PATH = HERE / ".llm_limits.json"
 
 # Never put examples from golden.csv in here: that would leak the test answers.
 PROMPT = """You sort messages that customers send to a bank. Choose one label:
@@ -89,7 +95,7 @@ def _call_groq(message, model):
         _wait_for_turn(model)
         start = time.perf_counter()
         try:
-            response = client.chat.completions.create(
+            raw = client.chat.completions.with_raw_response.create(
                 model=model,
                 messages=[
                     {"role": "system", "content": PROMPT},
@@ -102,6 +108,7 @@ def _call_groq(message, model):
                 max_completion_tokens=512,
             )
         except groq.RateLimitError as e:
+            _save_limits(model, e.response.headers)
             _next_call_at[model] = time.monotonic() + _retry_after(e)
             continue
         # Groq's own error text can include account details, so it is not shown.
@@ -114,6 +121,8 @@ def _call_groq(message, model):
         except groq.APIError:
             raise _CallFailed("Could not reach Groq, or its reply was unreadable.") from None
         latency = time.perf_counter() - start  # this request only, no waiting
+        _save_limits(model, raw.headers)
+        response = raw.parse()
 
         price_in, price_out = PRICES[model]
         usage = response.usage
@@ -162,14 +171,62 @@ def _cache_key(model, message):
 
 
 def _read_cache():
+    return _read_json(CACHE_PATH)
+
+
+def _write_cache(key, result):
+    _add_to_json(CACHE_PATH, key, result)
+
+
+def count_uncached(messages, model):
+    """How many of these messages would need a new request."""
+    cache = _read_cache()
+    return sum(_cache_key(model, message) not in cache for message in messages)
+
+
+# Groq sends the current limits with every reply. The latest ones are saved, so
+# the app can show them without spending a request.
+def read_limits(model):
+    """Return the last limits Groq sent for this model, or None if there are none."""
+    saved = _read_json(LIMITS_PATH).get(model)
+    if not saved:
+        return None
+    dates = {name: datetime.fromisoformat(saved[name]) for name in ("read_at", "full_at")}
+    return {**saved, **dates}
+
+
+def _save_limits(model, headers):
     try:
-        return json.loads(CACHE_PATH.read_text())
+        now = datetime.now().astimezone()
+        limits = {
+            "requests_left": int(headers["x-ratelimit-remaining-requests"]),
+            "requests_limit": int(headers["x-ratelimit-limit-requests"]),
+            "tokens_per_minute": int(headers["x-ratelimit-limit-tokens"]),
+            "read_at": now.isoformat(),
+            "full_at": (now + _duration(headers["x-ratelimit-reset-requests"])).isoformat(),
+        }
+    except (KeyError, ValueError):
+        return  # a header is missing or unreadable: keep the last real numbers, never guess
+    _add_to_json(LIMITS_PATH, model, limits)
+
+
+def _duration(text):
+    """Turn Groq's "23h2m24s", "7.66s" or "690ms" into a timedelta."""
+    if not re.fullmatch(r"([\d.]+(ms|d|h|m|s))+", text):
+        raise ValueError(f"unknown duration: {text}")
+    units = {"d": "days", "h": "hours", "m": "minutes", "s": "seconds", "ms": "milliseconds"}
+    return timedelta(**{units[u]: float(n) for n, u in re.findall(r"([\d.]+)(ms|d|h|m|s)", text)})
+
+
+def _read_json(path):
+    try:
+        return json.loads(path.read_text())
     except (FileNotFoundError, ValueError):
         return {}
 
 
-def _write_cache(key, result):
+def _add_to_json(path, key, value):
     # Write to a temporary file, then swap, so a reader never sees half a file.
-    temp = CACHE_PATH.with_suffix(".tmp")
-    temp.write_text(json.dumps({**_read_cache(), key: result}, indent=1))
-    temp.replace(CACHE_PATH)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps({**_read_json(path), key: value}, indent=1))
+    temp.replace(path)

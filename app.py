@@ -1,4 +1,6 @@
 """Streamlit UI only. Sorting lives in rules.py and llm.py, scoring in evaluate.py."""
+from datetime import datetime
+
 import streamlit as st
 
 import evaluate
@@ -12,7 +14,7 @@ st.title("Bank message sorter")
 
 # Results live in session_state so a Streamlit rerun only redraws them.
 st.session_state.setdefault("last", None)      # latest "Try it" result
-st.session_state.setdefault("reports", {})     # version name -> eval report
+st.session_state.setdefault("reports", {})     # test set -> version name -> eval report
 st.session_state.setdefault("review", [])      # messages sent to human review
 
 
@@ -20,7 +22,34 @@ with st.sidebar:
     st.header("LLM settings")
     model = st.selectbox("Model", llm.MODELS, index=llm.MODELS.index(llm.DEFAULT_MODEL))
     ignore_cache = st.checkbox("Ignore cache", help="Ask Groq again even if this message was sorted before.")
-    st.caption("Groq's free tier allows 10 requests a minute and 100 a day per model.")
+    limits_box = st.empty()
+
+
+def show_limits():
+    """Redraw the limits panel. It reads saved numbers and never calls Groq."""
+    limits = llm.read_limits(model)
+    with limits_box.container():
+        st.subheader("Groq limits")
+        if limits:
+            left, total = limits["requests_left"], limits["requests_limit"]
+            st.metric("Daily requests left", f"{left} of {total}")
+            st.progress(min(left / total, 1.0) if total else 0.0)
+            if limits["full_at"] > datetime.now().astimezone():
+                st.caption(f"Full again by {limits['full_at']:%d %b, %H:%M}")
+            else:
+                st.caption("Should be full again by now. The next LLM call will update this.")
+            st.write(f"Tokens per minute: **{limits['tokens_per_minute']:,}**")
+            st.caption(f"From Groq's reply, {limits['read_at']:%d %b %Y, %H:%M}")
+        else:
+            st.write("Daily requests left: **not known yet**")
+            st.caption("Groq sends this with each reply, so it appears after your first LLM call.")
+        st.divider()
+        for name, value in llm.DOCS_LIMITS.items():
+            st.write(f"{name}: **{value:,}**")
+        st.caption("From Groq's docs. Replies don't include these.")
+
+
+show_limits()
 
 # The LLM is only ever called through these functions, inside a button click.
 VERSIONS = {
@@ -50,6 +79,7 @@ def try_it_tab():
         else:
             with st.spinner("Sorting..."):
                 result = VERSIONS[version](message.strip())
+            show_limits()
             result = {"message": message.strip(), "version": full_name(version), **result}
             st.session_state.last = result
             if result["label"] in REVIEW_LABELS:
@@ -111,24 +141,57 @@ def show_comparison(reports):
     ])
 
 
+def show_requests_needed(golden):
+    """Say how many requests an LLM run needs, and warn if too few are left."""
+    messages = [row["message"] for row in golden]
+    needed = len(messages) if ignore_cache else llm.count_uncached(messages, model)
+    limits = llm.read_limits(model)
+    if needed == 0:
+        st.info(f"All {len(messages)} results are cached. This run uses no requests.")
+    elif not limits or limits["full_at"] <= datetime.now().astimezone():
+        st.info(f"Needs {needed} new requests. The number left will show after the next LLM call.")
+    elif needed > limits["requests_left"]:
+        st.warning(
+            f"**Needs {needed} new requests, but only {limits['requests_left']} were left at "
+            f"{limits['read_at']:%H:%M}.** Any that don't fit would show as failed calls, so the run couldn't pass."
+        )
+    else:
+        minutes = max(1, round(needed * 7.5 / 60))
+        st.info(f"Needs {needed} new requests, and {limits['requests_left']} are left. Takes about {minutes} min.")
+
+
 def evaluation_tab():
     st.write(
         f"PASS needs accuracy of at least {evaluate.MIN_ACCURACY:.0%} "
         f"and fraud recall of {evaluate.MIN_FRAUD_RECALL:.0%}. “Unsure” counts as a miss."
     )
-    st.caption("An LLM run takes about 4 minutes, because calls are spaced to fit the free limit. "
-               "Don't click anything else while it runs.")
+    paths = {path.name: path for path in sorted(evaluate.GOLDEN_PATH.parent.glob("golden*.csv"))}
+    test_set = st.selectbox("Test set", list(paths), index=list(paths).index(evaluate.GOLDEN_PATH.name))
+    golden = evaluate.load_golden(paths[test_set])
+    reports = st.session_state.reports.setdefault(test_set, {})
+    st.caption(f"{len(golden)} messages. LLM calls are spaced to fit the free limit. "
+               "Don't click anything else while a run is in progress.")
     for version, classify in VERSIONS.items():
-        if st.button(f"Run eval: {full_name(version)}", key=f"eval_{version}"):
+        clicked = st.button(f"Run eval: {full_name(version)}", key=f"eval_{version}")
+        if version == "LLM":
+            requests_box = st.empty()
+            with requests_box.container():
+                show_requests_needed(golden)
+        if clicked:
             bar = st.progress(0.0, text="Starting...")
-            results = evaluate.run(
-                classify, evaluate.load_golden(),
-                on_progress=lambda done, total: bar.progress(done / total, text=f"{done} of {total}"),
-            )
-            bar.empty()
-            st.session_state.reports[full_name(version)] = evaluate.score(results)
 
-    reports = st.session_state.reports
+            def on_progress(done, total):
+                bar.progress(done / total, text=f"{done} of {total}")
+                if version == "LLM":
+                    show_limits()
+
+            results = evaluate.run(classify, golden, on_progress)
+            bar.empty()
+            reports[full_name(version)] = evaluate.score(results)
+            if version == "LLM":
+                with requests_box.container():
+                    show_requests_needed(golden)
+
     if len(reports) > 1:
         show_comparison(reports)
     for name, report in reports.items():
