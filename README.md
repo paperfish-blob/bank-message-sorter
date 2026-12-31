@@ -7,7 +7,7 @@ A small Streamlit app that sorts bank customer messages into **billing**, **acco
 - **About**: what the app does and what each label means.
 - **Try it**: type a message, pick Rules or LLM, and see the label, latency and whether it goes to human review. The LLM prompt in use is shown below.
 - **Evaluation**: score each version against a test set and compare them side by side. It also shows how many Groq requests a run needs before you start.
-- **Human review**: approve or change the label of any "Try it" message sorted as fraud or unsure.
+- **Human review**: approve or change the label of any "Try it" message that was sorted as fraud or unsure, or that you reported as wrong. Decisions are saved in `reviews.csv` on your computer, which git ignores.
 - **Golden set**: read the test messages and their labels, with a label filter and search.
 
 The sidebar has the model picker, the prompt version picker and Groq's limits. The number of daily requests left comes from the latest reply saved for that model, so it appears after you send the model a new message. Cached results don't count.
@@ -86,6 +86,7 @@ It exits with 0 on PASS and 1 on FAIL, so it can be used in CI. An uncached LLM 
 | `rules.py` | Sorts by keywords |
 | `llm.py` | Sorts with one LLM prompt, and handles rate limits and caching |
 | `prompts.py` | Every prompt version, with notes |
+| `reviews.py` | Saves and loads human review decisions |
 | `evaluate.py` | All the scoring logic |
 | `golden.csv` | 30 everyday test messages with labels |
 | `golden_hard.csv` | 66 difficult test messages with labels and the kind of trap each one uses |

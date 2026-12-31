@@ -1,4 +1,5 @@
 """Streamlit UI only. Sorting lives in rules.py and llm.py, scoring in evaluate.py."""
+import uuid
 from datetime import datetime
 
 import streamlit as st
@@ -6,6 +7,7 @@ import streamlit as st
 import evaluate
 import llm
 import prompts
+import reviews
 import rules
 
 REVIEW_LABELS = ("fraud", rules.UNSURE)
@@ -73,8 +75,20 @@ def full_name(version):
     return f"LLM ({model.split('/')[-1]}, prompt {prompt_version})" if version == "LLM" else version
 
 
+def send_to_review(result, why):
+    st.session_state.review.append({**result, "id": uuid.uuid4().hex, "why": why})
+
+
+def report_wrong(result):
+    """Send a message to review even though the app didn't flag it."""
+    result["reported"] = True
+    send_to_review(result, "Reported as wrong in Try it")
+
+
 def resolve(item, final_label):
-    item["final"] = final_label
+    """Save the decision and take the message off the waiting list."""
+    reviews.save(item["message"], item["label"], final_label, item["version"])
+    st.session_state.review.remove(item)
 
 
 def pick_golden(label, key):
@@ -133,7 +147,7 @@ def try_it_tab():
             result = {"message": message.strip(), "version": full_name(version), **result}
             st.session_state.last = result
             if result["label"] in REVIEW_LABELS:
-                st.session_state.review.append({**result, "final": None})
+                send_to_review(result, "Flagged by the app")
 
     show_last_result()
     show_prompt()
@@ -164,6 +178,11 @@ def show_last_result():
     cached = " (cached result, with the latency of the original call)" if last.get("cached") else ""
     st.caption(f"{last['version']}{cached}")
     st.text(last["message"])
+    if last.get("reported"):
+        st.success("Sent to Human review.")
+    elif not needs_review:
+        st.button("This label is wrong", on_click=report_wrong, args=(last,),
+                  help="Sends the message to Human review, even though it wasn't flagged.")
 
 
 def show_report(name, report):
@@ -287,24 +306,44 @@ def evaluation_tab():
 
 def review_tab():
     items = st.session_state.review
+    st.subheader(f"Waiting for review ({len(items)})")
     if not items:
-        st.info("Nothing to review yet. Messages sorted as fraud or unsure in “Try it” appear here.")
-    for i, item in enumerate(items):
+        st.info("Nothing to review. Messages sorted as fraud or unsure in “Try it” appear here, "
+                "and so do any you report as wrong.")
+    for item in items:
         with st.container(border=True):
             st.text(item["message"])
-            st.caption(f"{item['version']} said: {item['label']}")
-            if item["final"]:
-                st.success(f"Reviewed. Final label: {item['final']}")
-                continue
+            st.caption(f"{item['version']} said: {item['label']}. {item['why']}.")
             approve, choose, change = st.columns(3, vertical_alignment="bottom")
             unsure = item["label"] == rules.UNSURE
             approve.button(
-                "Approve", key=f"approve_{i}", on_click=resolve, args=(item, item["label"]),
+                "Approve", key=f"approve_{item['id']}", on_click=resolve, args=(item, item["label"]),
                 disabled=unsure, help="Pick a label instead: “unsure” can't be final." if unsure else None,
             )
             options = [label for label in rules.LABELS if label != item["label"]]
-            new_label = choose.selectbox("New label", options, key=f"label_{i}")
-            change.button("Change label", key=f"change_{i}", on_click=resolve, args=(item, new_label))
+            new_label = choose.selectbox("New label", options, key=f"label_{item['id']}")
+            change.button("Change label", key=f"change_{item['id']}", on_click=resolve, args=(item, new_label))
+
+    saved = reviews.load()
+    st.subheader(f"Saved decisions ({len(saved)})")
+    if saved:
+        right = sum(r["app_said"] == r["final_label"] for r in saved)
+        st.write(f"The app was right on **{right} of {len(saved)}** reviewed messages.")
+        st.caption("This only covers flagged or reported messages, so it isn't the app's overall accuracy.")
+        st.table([
+            {
+                "Date": r["date"],
+                "Message": r["message"],
+                "App said": r["app_said"],
+                "Final label": r["final_label"] if r["app_said"] == r["final_label"] else f"**{r['final_label']}**",
+                "Sorted by": r["sorted_by"],
+            }
+            for r in saved
+        ])
+    else:
+        st.info("No decisions saved yet. Approve or change a message above.")
+    st.caption("Saved in reviews.csv on this computer, so decisions stay after a refresh or restart. "
+               "Messages still waiting are cleared.")
 
 
 def golden_set_tab():
