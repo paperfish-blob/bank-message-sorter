@@ -1,0 +1,5 @@
+prompt,model,test_set,run_on,result,accuracy,fraud_caught,false_alarms,latency,cost_per_message
+v1,openai/gpt-oss-20b,golden.csv,2026-12-31,PASS,100.0%,10 of 10,0 of 20,618.27 ms,$0.000056
+v1,openai/gpt-oss-120b,golden.csv,2026-12-31,PASS,100.0%,10 of 10,0 of 20,541.55 ms,$0.000110
+v1,openai/gpt-oss-20b,golden_hard.csv,2026-12-31,FAIL,65.2%,5 of 26,2 of 40,477.52 ms,$0.000058
+v1,openai/gpt-oss-120b,golden_hard.csv,2026-12-31,FAIL,77.3%,15 of 26,3 of 40,496.45 ms,$0.000119

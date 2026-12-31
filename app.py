@@ -5,6 +5,7 @@ import streamlit as st
 
 import evaluate
 import llm
+import prompts
 import rules
 
 REVIEW_LABELS = ("fraud", rules.UNSURE)
@@ -21,6 +22,11 @@ st.session_state.setdefault("review", [])      # messages sent to human review
 with st.sidebar:
     st.header("LLM settings")
     model = st.selectbox("Model", llm.MODELS, index=llm.MODELS.index(llm.DEFAULT_MODEL))
+    prompt_version = st.selectbox(
+        "Prompt version", list(prompts.PROMPTS),
+        index=list(prompts.PROMPTS).index(prompts.DEFAULT_VERSION),
+        format_func=lambda v: f"{v}: {prompts.PROMPTS[v]['name']}",
+    )
     ignore_cache = st.checkbox("Ignore cache", help="Ask Groq again even if this message was sorted before.")
     limits_box = st.empty()
 
@@ -42,7 +48,8 @@ def show_limits():
             st.caption(f"From Groq's reply, {limits['read_at']:%d %b %Y, %H:%M}")
         else:
             st.write("Daily requests left: **not known yet**")
-            st.caption("Groq sends this with each reply, so it appears after your first LLM call.")
+            st.caption("No reply from this model saved yet. Send it a new message to see the number. "
+                       "Cached results don't count.")
         st.divider()
         for name, value in llm.DOCS_LIMITS.items():
             st.write(f"{name}: **{value:,}**")
@@ -54,12 +61,12 @@ show_limits()
 # The LLM is only ever called through these functions, inside a button click.
 VERSIONS = {
     "Rules": rules.classify,
-    "LLM": lambda message: llm.classify(message, model, ignore_cache),
+    "LLM": lambda message: llm.classify(message, model, ignore_cache, prompt_version),
 }
 
 
 def full_name(version):
-    return f"LLM ({model.split('/')[-1]})" if version == "LLM" else version
+    return f"LLM ({model.split('/')[-1]}, prompt {prompt_version})" if version == "LLM" else version
 
 
 def resolve(item, final_label):
@@ -133,6 +140,7 @@ def show_comparison(reports):
             "Result": "PASS" if r["passed"] else "FAIL",
             "Accuracy": evaluate.percent(r["accuracy"]),
             **{f"Recall: {label}": evaluate.percent(value) for label, value in r["recall"].items()},
+            "False alarms": "{} of {}".format(*r["false_alarms"]),
             "Average latency": evaluate.milliseconds(r["avg_latency_s"]),
             "Cost per message": evaluate.dollars(r["avg_cost_usd"]),
             "Failed calls": len(r["errors"]),
@@ -144,7 +152,7 @@ def show_comparison(reports):
 def show_requests_needed(golden):
     """Say how many requests an LLM run needs, and warn if too few are left."""
     messages = [row["message"] for row in golden]
-    needed = len(messages) if ignore_cache else llm.count_uncached(messages, model)
+    needed = len(messages) if ignore_cache else llm.count_uncached(messages, model, prompt_version)
     limits = llm.read_limits(model)
     if needed == 0:
         st.info(f"All {len(messages)} results are cached. This run uses no requests.")
@@ -158,6 +166,34 @@ def show_requests_needed(golden):
     else:
         minutes = max(1, round(needed * 7.5 / 60))
         st.info(f"Needs {needed} new requests, and {limits['requests_left']} are left. Takes about {minutes} min.")
+
+
+def show_prompt_versions(test_set):
+    st.subheader("Prompt versions compared")
+    saved = evaluate.load_prompt_results()
+    rows = []
+    for version in prompts.PROMPTS:
+        for name in llm.MODELS:
+            result = saved.get((version, name, test_set), {})
+            rows.append({
+                "Prompt": version,
+                "Model": name.split("/")[-1],
+                "Result": result.get("result", "Not run yet"),
+                "Accuracy": result.get("accuracy", "–"),
+                "Fraud caught": result.get("fraud_caught", "–"),
+                "False alarms": result.get("false_alarms", "–"),
+                "Run on": result.get("run_on", "–"),
+            })
+    st.table(rows)
+    st.caption("False alarms are billing or account messages sorted as fraud. "
+               "The latest complete run of each is saved in prompt_results.csv.")
+
+    prompt = prompts.PROMPTS[prompt_version]
+    st.subheader(f"{prompt_version}: {prompt['name']}")
+    st.write(f"**Written:** {prompt['written']}")
+    st.write(f"**What changed:** {prompt['changed']}")
+    st.write(f"**Why:** {prompt['why']}")
+    st.code(prompt["text"], language=None, wrap_lines=True)
 
 
 def evaluation_tab():
@@ -189,6 +225,7 @@ def evaluation_tab():
             bar.empty()
             reports[full_name(version)] = evaluate.score(results)
             if version == "LLM":
+                evaluate.save_prompt_result(reports[full_name(version)], prompt_version, model, test_set)
                 with requests_box.container():
                     show_requests_needed(golden)
 
@@ -196,6 +233,7 @@ def evaluation_tab():
         show_comparison(reports)
     for name, report in reports.items():
         show_report(name, report)
+    show_prompt_versions(test_set)
 
 
 def review_tab():

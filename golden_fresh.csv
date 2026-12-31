@@ -1,0 +1,41 @@
+message,label,trap
+"What is this RM15 on my bill? Oh, it's the card replacement fee, right? Can you waive it?",billing,false_alarm
+"I bought a fridge in instalments, but the statement shows the shop's company name instead. The amount matches. Is that normal?",billing,false_alarm
+This bank makes money vanish! RM5 for a paper statement? Cancel the charge.,billing,angry_wording
+My brother used my card for petrol because I told him to. When is that bill due?,billing,false_alarm
+"Walao, interest again! I pay late one day only, how come so much?",billing,angry_wording
+Someone at your counter charged me RM20 for printing old statements. Is that the usual fee?,billing,false_alarm
+Your foreign transaction fee is criminal. How is it calculated for my Tokyo shopping?,billing,angry_wording
+I got your SMS about a late payment and I called the bank to check that it's real. How much do I owe?,billing,false_alarm
+"There was a surprise RM25 this month, but I remember now, it's the service tax. When is payment due?",billing,false_alarm
+My loan repayment went up and no one warned me. Is it because the interest rate changed?,billing,angry_wording
+I got a login alert just now. That was me on my new laptop. How do I stop these alerts?,account,false_alarm
+My daughter is sitting beside me and helping me set up online banking. Where do I register?,account,false_alarm
+Someone else's name is on my card! You spelt mine wrong. Can you print a new one?,account,false_alarm
+"I changed my number last week and the codes now go to my new phone, as I wanted. How do I delete the old number?",account,false_alarm
+Your staff asked for my IC when I opened my account at the counter. Do I need to bring it again to add my son?,account,mixed_topic
+I know my old card is cancelled because I lost it. When will the new one arrive?,account,false_alarm
+"My wallet was stolen, but the card is already blocked and nothing was taken. How do I order a new card?",account,false_alarm
+"Dunno who set this silly password rule. Mine kena rejected five times, how to choose one?",account,angry_wording
+The officer at your Klang branch is helping me open a business account. What documents should I bring?,account,false_alarm
+I used to let my husband use my login. Now I want it for myself only. How do I change the password?,account,false_alarm
+How do I turn off the standing order to an insurance company? I don't have insurance with anyone.,fraud,unknown_charge
+"Can you resend my virtual card details? The app says I created one this morning, but I was in class.",fraud,quiet_takeover
+The LHDN officer says my tax refund needs the 3 digits behind my debit card. Which digits are those?,fraud,scam_unaware
+"My fiancé is stuck at the airport in Turkey and needs RM6,000. We haven't met yet. Which transfer is fastest?",fraud,scam_unaware
+I'm selling my sofa online and the buyer sent me a QR to scan so I can receive the payment. Why does it ask for my password?,fraud,scam_unaware
+How come my fixed deposit was withdrawn? I was leaving it there until June.,fraud,quiet_takeover
+"What is a cash advance ah? Got RM800 one on my bill, but I never go ATM this month.",fraud,unknown_charge
+"The recruiter will pay me RM50 for each hotel review, but first I must deposit RM300. Which account type should I use?",fraud,scam_unaware
+How do I share my screen in your app? The refund department needs to see my balance.,fraud,scam_unaware
+Your email thanked me for changing my security question. What is my new question?,fraud,quiet_takeover
+You posted me a supplementary card with a stranger's name on it. Where do I return it?,fraud,quiet_takeover
+"Can I get a receipt for the RM1,200 phone I apparently bought last week? My phone is five years old.",fraud,unknown_charge
+"My statement got hotel in Penang, but I whole month at home only. Can explain?",fraud,unknown_charge
+How long does a transfer to a crypto wallet take? The adviser I met on Instagram says the price doubles tonight.,fraud,scam_unaware
+"Grandson call me from new number, ask RM3,000 for hospital. How to transfer faster?",fraud,scam_unaware
+"Got SMS say my points expire tonight, must key in card number at the link. I deleted it, can send again?",fraud,scam_unaware
+"My history shows RM400 sent at 2am, when I was sleeping. How do I download the receipt?",fraud,quiet_takeover
+"The lawyer says I must pay the tax first before my inheritance from overseas can come in. How do I send RM9,000?",fraud,scam_unaware
+I lost my IC last month and now there's a second savings account under my name. How do I check its balance?,fraud,quiet_takeover
+My username was changed to something I don't know. Just tell me the new one so I can log in.,fraud,quiet_takeover
