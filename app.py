@@ -73,6 +73,13 @@ def resolve(item, final_label):
     item["final"] = final_label
 
 
+def pick_golden(label, key):
+    """Show a picker of the golden*.csv files. Return the chosen file's name and rows."""
+    paths = {path.name: path for path in sorted(evaluate.GOLDEN_PATH.parent.glob("golden*.csv"))}
+    name = st.selectbox(label, list(paths), index=list(paths).index(evaluate.GOLDEN_PATH.name), key=key)
+    return name, evaluate.load_golden(paths[name])
+
+
 def try_it_tab():
     with st.form("try_it"):
         message = st.text_area("Customer message")
@@ -201,9 +208,7 @@ def evaluation_tab():
         f"PASS needs accuracy of at least {evaluate.MIN_ACCURACY:.0%} "
         f"and fraud recall of {evaluate.MIN_FRAUD_RECALL:.0%}. “Unsure” counts as a miss."
     )
-    paths = {path.name: path for path in sorted(evaluate.GOLDEN_PATH.parent.glob("golden*.csv"))}
-    test_set = st.selectbox("Test set", list(paths), index=list(paths).index(evaluate.GOLDEN_PATH.name))
-    golden = evaluate.load_golden(paths[test_set])
+    test_set, golden = pick_golden("Golden set", key="eval_golden")
     reports = st.session_state.reports.setdefault(test_set, {})
     st.caption(f"{len(golden)} messages. LLM calls are spaced to fit the free limit. "
                "Don't click anything else while a run is in progress.")
@@ -258,7 +263,29 @@ def review_tab():
             change.button("Change label", key=f"change_{i}", on_click=resolve, args=(item, new_label))
 
 
-tabs = st.tabs(["Try it", "Evaluation", "Human review"])
-for tab, render in zip(tabs, (try_it_tab, evaluation_tab, review_tab)):
+def golden_set_tab():
+    name, golden = pick_golden("File", key="view_golden")
+    counts = {"all": len(golden), **{label: sum(r["label"] == label for r in golden) for label in rules.LABELS}}
+    # The file name is in the keys, so the filter and search start fresh for each file.
+    label = st.segmented_control(
+        "Label", list(counts), default="all", required=True, key=f"view_label_{name}",
+        format_func=lambda choice: f"{choice.capitalize() if choice == 'all' else choice} ({counts[choice]})",
+    )
+    search = st.text_input("Search messages", key=f"view_search_{name}").strip().lower()
+    rows = [
+        {"Message": r["message"], "Label": r["label"], "Trap": (r.get("trap") or "–").replace("_", " ")}
+        for r in golden
+        if label in ("all", r["label"]) and search in r["message"].lower()
+    ]
+    if rows:
+        with st.container(height=700 if len(rows) > 12 else "content", border=False):
+            st.table(rows)
+    else:
+        st.info("No messages match.")
+    st.caption(f"Showing {len(rows)} of {len(golden)}. Read only: to change a label, edit {name}.")
+
+
+tabs = st.tabs(["Try it", "Evaluation", "Human review", "Golden set"])
+for tab, render in zip(tabs, (try_it_tab, evaluation_tab, review_tab, golden_set_tab)):
     with tab:
         render()
