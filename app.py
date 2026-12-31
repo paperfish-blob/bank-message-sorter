@@ -12,6 +12,10 @@ REVIEW_LABELS = ("fraud", rules.UNSURE)
 
 st.set_page_config(page_title="Bank message sorter")
 st.title("Bank message sorter")
+st.write(
+    "Sorts bank customer messages into **billing**, **account** or **fraud**, and sends risky ones "
+    "to a person. It compares two ways of sorting: keyword rules and an LLM."
+)
 
 # Results live in session_state so a Streamlit rerun only redraws them.
 st.session_state.setdefault("last", None)      # latest "Try it" result
@@ -78,6 +82,38 @@ def pick_golden(label, key):
     paths = {path.name: path for path in sorted(evaluate.GOLDEN_PATH.parent.glob("golden*.csv"))}
     name = st.selectbox(label, list(paths), index=list(paths).index(evaluate.GOLDEN_PATH.name), key=key)
     return name, evaluate.load_golden(paths[name])
+
+
+def about_tab():
+    st.subheader("What it sorts messages into")
+    meanings = {
+        "billing": "Fees, charges, interest, statements, bills, repayments and instalments.",
+        "account": "Logging in, personal details, cards, and opening or closing an account.",
+        "fraud": "Activity the customer didn't do, possible scams and suspicious contact.",
+        rules.UNSURE: "Not enough information to choose one of the other three.",
+    }
+    columns = [*st.columns(2), *st.columns(2)]
+    for column, (label, meaning) in zip(columns, meanings.items()):
+        with column.container(border=True, height="stretch"):
+            st.write(f"**{label.capitalize()}**")
+            st.write(meaning)
+            if label in REVIEW_LABELS:
+                st.write(":red[**Goes to Human review**]")
+
+    st.subheader("How it works")
+    steps = {
+        "1. A message comes in": "A customer writes to the bank, in any style, including typos and Manglish.",
+        "2. It gets a label": "Rules looks for keywords, and the LLM reads the whole message. "
+                              "Each picks billing, account, fraud or unsure.",
+        "3. Risky ones go to a person": "Anything labelled fraud or unsure goes to Human review, "
+                                        "where someone approves or changes it.",
+    }
+    for column, (title, text) in zip(st.columns(3), steps.items()):
+        with column.container(border=True, height="stretch"):
+            st.write(f"**{title}**")
+            st.write(text)
+    st.caption("This is a learning project. Messages sorted with the LLM are sent to Groq, "
+               "so don't enter real customer data.")
 
 
 def try_it_tab():
@@ -285,7 +321,7 @@ def golden_set_tab():
     st.caption(f"Showing {len(rows)} of {len(golden)}. Read only: to change a label, edit {name}.")
 
 
-tabs = st.tabs(["Try it", "Evaluation", "Human review", "Golden set"])
-for tab, render in zip(tabs, (try_it_tab, evaluation_tab, review_tab, golden_set_tab)):
+tabs = st.tabs(["About", "Try it", "Evaluation", "Human review", "Golden set"])
+for tab, render in zip(tabs, (about_tab, try_it_tab, evaluation_tab, review_tab, golden_set_tab)):
     with tab:
         render()
