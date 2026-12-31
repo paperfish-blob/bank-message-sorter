@@ -5,7 +5,7 @@ A small Streamlit app that sorts bank customer messages into **billing**, **acco
 ## Tabs
 
 - **About**: what the app does and what each label means.
-- **Try it**: type a message, pick Rules or LLM, and see the label, latency and whether it goes to human review.
+- **Try it**: type a message, pick Rules or LLM, and see the label, latency and whether it goes to human review. The LLM prompt in use is shown below.
 - **Evaluation**: score each version against a test set and compare them side by side. It also shows how many Groq requests a run needs before you start.
 - **Human review**: approve or change the label of any "Try it" message sorted as fraud or unsure.
 - **Golden set**: read the test messages and their labels, with a label filter and search.

@@ -135,6 +135,21 @@ def try_it_tab():
             if result["label"] in REVIEW_LABELS:
                 st.session_state.review.append({**result, "final": None})
 
+    show_last_result()
+    show_prompt()
+
+
+def show_prompt():
+    """Show the notes and full text of the prompt version picked in the sidebar."""
+    prompt = prompts.PROMPTS[prompt_version]
+    with st.expander(f"LLM prompt in use: {prompt_version}: {prompt['name']}", expanded=True):
+        st.write(f"**Written:** {prompt['written']}")
+        st.write(f"**What changed:** {prompt['changed']}")
+        st.write(f"**Why:** {prompt['why']}")
+        st.code(prompt["text"], language=None, wrap_lines=True)
+
+
+def show_last_result():
     last = st.session_state.last
     if not last:
         return
@@ -230,13 +245,6 @@ def show_prompt_versions(test_set):
     st.table(rows)
     st.caption("False alarms are billing or account messages sorted as fraud. "
                "The latest complete run of each is saved in prompt_results.csv.")
-
-    prompt = prompts.PROMPTS[prompt_version]
-    st.subheader(f"{prompt_version}: {prompt['name']}")
-    st.write(f"**Written:** {prompt['written']}")
-    st.write(f"**What changed:** {prompt['changed']}")
-    st.write(f"**Why:** {prompt['why']}")
-    st.code(prompt["text"], language=None, wrap_lines=True)
 
 
 def evaluation_tab():
